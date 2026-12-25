@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "FormSaathi",
+  "version": "1.0.0",
+  "description": "Smart Form Assistant that scans webpages to detect form fields and flag sensitive inputs.",
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "FormSaathi - Smart Form Assistant"
+  }
+}

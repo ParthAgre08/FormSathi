@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>National Merit Scholarship Application - Demo Form</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      line-height: 1.5;
+      padding: 32px 16px;
+    }
+
+    .container {
+      max-width: 620px;
+      margin: 0 auto;
+      background-color: #ffffff;
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+      overflow: hidden;
+    }
+
+    .header {
+      background-color: #0f766e;
+      color: #ffffff;
+      padding: 24px 28px;
+    }
+
+    .header-badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      background-color: rgba(255, 255, 255, 0.16);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .header h1 {
+      font-size: 22px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .header p {
+      font-size: 14px;
+      color: #ccfbf1;
+    }
+
+    form {
+      padding: 28px;
+    }
+
+    .form-group {
+      margin-bottom: 20px;
+    }
+
+    label {
+      display: block;
+      font-size: 14px;
+      font-weight: 600;
+      color: #1e293b;
+      margin-bottom: 6px;
+    }
+
+    .required {
+      color: #dc2626;
+    }
+
+    input,
+    select {
+      width: 100%;
+      padding: 10px 12px;
+      font-size: 15px;
+      color: #0f172a;
+      background-color: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    input:focus,
+    select:focus {
+      outline: none;
+      border-color: #0f766e;
+      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.15);
+    }
+
+    .hint {
+      display: block;
+      font-size: 12px;
+      color: #64748b;
+      margin-top: 5px;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 520px) {
+      .row {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .submit-btn {
+      width: 100%;
+      margin-top: 8px;
+      padding: 12px 16px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #ffffff;
+      background-color: #0f766e;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .submit-btn:hover {
+      background-color: #115e59;
+    }
+
+    .demo-status {
+      display: none;
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      background-color: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <span class="header-badge">State Education Portal &bull; Demo</span>
+      <h1>Scholarship Application Form</h1>
+      <p>Complete your details below to apply for the Academic Merit Scholarship.</p>
+    </header>
+
+    <form id="scholarship-form">
+      <div class="form-group">
+        <label for="full-name">Full Name <span class="required">*</span></label>
+        <input
+          type="text"
+          id="full-name"
+          name="fullName"
+          placeholder="Enter your full name as per records"
+          required
+        />
+      </div>
+
+      <div class="form-group">
+        <label for="district">District <span class="required">*</span></label>
+        <select id="district" name="district" required>
+          <option value="">-- Select your district --</option>
+          <option value="pune">Pune</option>
+          <option value="mumbai">Mumbai</option>
+          <option value="nagpur">Nagpur</option>
+          <option value="nashik">Nashik</option>
+          <option value="jaipur">Jaipur</option>
+          <option value="lucknow">Lucknow</option>
+        </select>
+      </div>
+
+      <div class="row">
+        <div class="form-group">
+          <label for="age">Age <span class="required">*</span></label>
+          <input
+            type="number"
+            id="age"
+            name="age"
+            min="10"
+            max="40"
+            placeholder="e.g. 19"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="annual-income">Annual Income (INR) <span class="required">*</span></label>
+          <input
+            type="number"
+            id="annual-income"
+            name="annualIncome"
+            min="0"
+            step="1000"
+            placeholder="e.g. 180000"
+            required
+          />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="education-level">Education Level <span class="required">*</span></label>
+        <select id="education-level" name="educationLevel" required>
+          <option value="">-- Select education level --</option>
+          <option value="high-school">High School (Class 10)</option>
+          <option value="higher-secondary">Higher Secondary (Class 12)</option>
+          <option value="diploma">Diploma</option>
+          <option value="undergraduate">Undergraduate</option>
+          <option value="postgraduate">Postgraduate</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="aadhaar-number">Aadhaar Number <span class="required">*</span></label>
+        <input
+          type="text"
+          id="aadhaar-number"
+          name="aadhaarNumber"
+          inputmode="numeric"
+          maxlength="12"
+          placeholder="Enter 12-digit Aadhaar number"
+          required
+        />
+        <span class="hint">Sensitive identity field — enter manually for security.</span>
+      </div>
+
+      <button type="submit" class="submit-btn">Submit Application</button>
+
+      <div id="demo-status" class="demo-status" role="status">
+        Demo form validated locally. No data was transmitted.
+      </div>
+    </form>
+  </main>
+
+  <script>
+    // Prevent real network submission in the local demo page
+    document.getElementById("scholarship-form").addEventListener("submit", function (event) {
+      event.preventDefault();
+      document.getElementById("demo-status").style.display = "block";
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FormSaathi</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="popup-container">
+    <!-- Branding Header -->
+    <header class="header">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">FS</div>
+        <div>
+          <h1 class="brand-title">FormSaathi</h1>
+          <p class="brand-subtitle">Smart Form Assistant</p>
+        </div>
+      </div>
+    </header>
+
+    <!-- Primary Action -->
+    <section class="controls">
+      <button id="scan-btn" class="scan-btn" type="button">Scan Form</button>
+    </section>
+
+    <!-- Summary Count -->
+    <section id="summary-bar" class="summary-bar hidden" aria-live="polite">
+      <span class="summary-label">Detected Fields</span>
+      <span id="field-count" class="count-badge">0</span>
+    </section>
+
+    <!-- Status / Error Message -->
+    <div id="message-box" class="message-box" role="status">
+      Click <strong>Scan Form</strong> to inspect fields on this page.
+    </div>
+
+    <!-- Detected Fields List -->
+    <ul id="fields-list" class="fields-list" aria-label="Detected form fields"></ul>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
