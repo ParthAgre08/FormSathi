@@ -19,8 +19,15 @@
       </div>
     </header>
 
-    <!-- Primary Action -->
+    <!-- Language Selector & Scan Action -->
     <section class="controls">
+      <div class="language-row">
+        <label class="language-label" for="language-select">Voice Language</label>
+        <select id="language-select" class="language-select">
+          <option value="mr-IN">Marathi (मराठी)</option>
+          <option value="hi-IN">Hindi (हिन्दी)</option>
+        </select>
+      </div>
       <button id="scan-btn" class="scan-btn" type="button">Scan Form</button>
     </section>
 
@@ -30,7 +37,10 @@
       <span id="field-count" class="count-badge">0</span>
     </section>
 
-    <!-- Status / Error Message -->
+    <!-- Audio / Backend Status Banner -->
+    <div id="tts-status" class="message-box tts-status hidden" role="alert"></div>
+
+    <!-- Scan Status / Error Message -->
     <div id="message-box" class="message-box" role="status">
       Click <strong>Scan Form</strong> to inspect fields on this page.
     </div>

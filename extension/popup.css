@@ -54,9 +54,44 @@ body {
   color: #64748b;
 }
 
-/* Scan Button */
+/* Language Selector & Scan Button */
 .controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   margin-bottom: 14px;
+}
+
+.language-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.language-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.language-select {
+  flex: 1;
+  max-width: 195px;
+  padding: 7px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.language-select:focus {
+  outline: none;
+  border-color: #0f766e;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
 }
 
 .scan-btn {
@@ -200,4 +235,48 @@ body {
   background-color: #fff7ed;
   color: #c2410c;
   border: 1px solid #fed7aa;
+}
+
+.field-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.speak-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #0f766e;
+  background-color: #f0fdfa;
+  border: 1px solid #99f6e4;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.speak-btn:hover:not(:disabled) {
+  background-color: #ccfbf1;
+}
+
+.speak-btn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.speak-btn.playing {
+  background-color: #0f766e;
+  color: #ffffff;
+  border-color: #0f766e;
+}
+
+.tts-status {
+  margin-bottom: 10px;
+  text-align: left;
+  padding: 9px 11px;
+  font-size: 12px;
 }
