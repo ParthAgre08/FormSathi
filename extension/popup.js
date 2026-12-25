@@ -1,4 +1,6 @@
 const BACKEND_BASE_URL = "http://127.0.0.1:5000";
+const STORAGE_KEY_LANGUAGE = "formsaathi_language";
+const SUPPORTED_LANGUAGES = new Set(["mr-IN", "hi-IN"]);
 
 const scanBtn = document.getElementById("scan-btn");
 const languageSelect = document.getElementById("language-select");
@@ -13,11 +15,42 @@ let currentAudioUrl = null;
 let activeSpeakButton = null;
 let currentRequestId = 0;
 
+initStoredLanguage();
+
 scanBtn.addEventListener("click", handleScanClick);
 languageSelect.addEventListener("change", () => {
   stopCurrentAudio();
   clearTtsStatus();
+  saveStoredLanguage(languageSelect.value);
 });
+
+async function initStoredLanguage() {
+  try {
+    if (!chrome.storage || !chrome.storage.local) {
+      return;
+    }
+    const result = await chrome.storage.local.get([STORAGE_KEY_LANGUAGE]);
+    const saved = result[STORAGE_KEY_LANGUAGE];
+    if (SUPPORTED_LANGUAGES.has(saved)) {
+      languageSelect.value = saved;
+    }
+  } catch (_) {
+    // Keep default language selection
+  }
+}
+
+function saveStoredLanguage(lang) {
+  if (!SUPPORTED_LANGUAGES.has(lang)) {
+    return;
+  }
+  try {
+    if (chrome.storage && chrome.storage.local) {
+      chrome.storage.local.set({ [STORAGE_KEY_LANGUAGE]: lang });
+    }
+  } catch (_) {
+    // Ignore storage errors
+  }
+}
 
 /**
  * Trigger form field detection on the active browser tab.
@@ -40,9 +73,17 @@ async function handleScanClick() {
       return;
     }
 
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ["form-detector.js"]
+    });
+
     const injectionResults = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
-      func: detectFormFields
+      func: () =>
+        window.FormSaathiDetector
+          ? window.FormSaathiDetector.detectFormFields()
+          : []
     });
 
     if (!injectionResults || injectionResults.length === 0) {
@@ -312,194 +353,4 @@ function renderFields(fields) {
     item.appendChild(bottomRow);
     fieldsList.appendChild(item);
   });
-}
-
-/**
- * Runs inside the active webpage to collect form field metadata only.
- * Does NOT read or return any entered field values.
- */
-function detectFormFields() {
-  const IGNORED_INPUT_TYPES = new Set([
-    "hidden",
-    "submit",
-    "button",
-    "reset",
-    "image"
-  ]);
-
-  // Match whole words for sensitive identity, financial, or credential fields
-  const SENSITIVE_PATTERN =
-    /\b(aadhaar|aadhar|uidai|pan|otp|password|passcode|pin|cvv|bank|ifsc|iban|ssn|passport|account\s*(no|number)?|card\s*(no|number)?|credit\s*card|debit\s*card)\b/i;
-
-  function isElementVisibleAndEnabled(el) {
-    if (el.disabled) {
-      return false;
-    }
-
-    const parentFieldset = el.closest("fieldset");
-    if (parentFieldset && parentFieldset.disabled) {
-      return false;
-    }
-
-    const style = window.getComputedStyle(el);
-    if (style.display === "none" || style.visibility === "hidden") {
-      return false;
-    }
-
-    const rect = el.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0;
-  }
-
-  function cleanLabelText(text) {
-    return text.replace(/\s+/g, " ").replace(/\s*\*$/, "").trim();
-  }
-
-  function extractFieldLabel(el) {
-    // 1. Associated <label> element(s)
-    if (el.labels && el.labels.length > 0) {
-      const labelText = cleanLabelText(el.labels[0].textContent || "");
-      if (labelText) {
-        return labelText;
-      }
-    }
-
-    // 2. Wrapping <label> fallback
-    const parentLabel = el.closest("label");
-    if (parentLabel) {
-      const labelText = cleanLabelText(parentLabel.textContent || "");
-      if (labelText) {
-        return labelText;
-      }
-    }
-
-    // 3. ARIA label attributes
-    const ariaLabel = el.getAttribute("aria-label");
-    if (ariaLabel && ariaLabel.trim()) {
-      return cleanLabelText(ariaLabel);
-    }
-
-    const labelledById = el.getAttribute("aria-labelledby");
-    if (labelledById) {
-      const refEl = document.getElementById(labelledById);
-      if (refEl && refEl.textContent) {
-        return cleanLabelText(refEl.textContent);
-      }
-    }
-
-    // 4. Placeholder, name, or id attributes
-    const placeholder = el.getAttribute("placeholder");
-    if (placeholder && placeholder.trim()) {
-      return cleanLabelText(placeholder);
-    }
-
-    const fallbackAttr = el.getAttribute("name") || el.getAttribute("id");
-    if (fallbackAttr && fallbackAttr.trim()) {
-      return fallbackAttr.replace(/[_-]+/g, " ").trim();
-    }
-
-    return "Unnamed Field";
-  }
-
-  function getFieldType(el) {
-    const tag = el.tagName.toLowerCase();
-
-    if (tag === "select") {
-      return "dropdown";
-    }
-
-    if (tag === "textarea") {
-      return "textarea";
-    }
-
-    const rawType = (el.getAttribute("type") || "text").toLowerCase();
-    if (rawType === "number") {
-      return "number";
-    }
-
-    if (rawType === "text" || !rawType) {
-      return "text";
-    }
-
-    return rawType;
-  }
-
-  function isSensitiveField(el, label, fieldType) {
-    if (fieldType === "password") {
-      return true;
-    }
-
-    const metadataText = [
-      label,
-      el.getAttribute("name") || "",
-      el.getAttribute("id") || "",
-      el.getAttribute("placeholder") || "",
-      el.getAttribute("autocomplete") || ""
-    ]
-      .join(" ")
-      .replace(/([a-z])([A-Z])/g, "$1 $2");
-
-    return SENSITIVE_PATTERN.test(metadataText);
-  }
-
-  /**
-   * Map field metadata (never field values) to a supported backend field_id.
-   */
-  function resolveSupportedFieldId(el, label) {
-    const normalizedText = [
-      label,
-      el.getAttribute("name") || "",
-      el.getAttribute("id") || ""
-    ]
-      .join(" ")
-      .replace(/([a-z])([A-Z])/g, "$1 $2")
-      .toLowerCase();
-
-    if (/\bfull[\s_-]*name\b/.test(normalizedText)) {
-      return "full_name";
-    }
-    if (/\bdistrict\b/.test(normalizedText)) {
-      return "district";
-    }
-    if (/\bage\b/.test(normalizedText)) {
-      return "age";
-    }
-    if (/\bannual[\s_-]*income\b/.test(normalizedText)) {
-      return "annual_income";
-    }
-    if (/\beducation[\s_-]*level\b/.test(normalizedText)) {
-      return "education_level";
-    }
-
-    return null;
-  }
-
-  const elements = document.querySelectorAll("input, select, textarea");
-  const detected = [];
-
-  elements.forEach((el) => {
-    const tag = el.tagName.toLowerCase();
-    const rawType = (el.getAttribute("type") || "text").toLowerCase();
-
-    if (tag === "input" && IGNORED_INPUT_TYPES.has(rawType)) {
-      return;
-    }
-
-    if (!isElementVisibleAndEnabled(el)) {
-      return;
-    }
-
-    const label = extractFieldLabel(el);
-    const type = getFieldType(el);
-    const sensitive = isSensitiveField(el, label, type);
-    const fieldId = sensitive ? null : resolveSupportedFieldId(el, label);
-
-    detected.push({
-      label,
-      type,
-      sensitive,
-      fieldId
-    });
-  });
-
-  return detected;
 }

@@ -11,7 +11,7 @@ from flask_cors import CORS
 load_dotenv(dotenv_path=Path(__file__).with_name(".env"))
 
 app = Flask(__name__)
-CORS(app)
+CORS(app, expose_headers=["X-Spoken-Text-B64"])
 
 SARVAM_TTS_URL = "https://api.sarvam.ai/text-to-speech"
 SARVAM_MODEL = "bulbul:v3"
@@ -47,6 +47,71 @@ FIELD_QUESTIONS = {
     },
 }
 
+# Predefined form introductions (scholarship demo form vs generic fallback)
+FORM_INTRODUCTIONS = {
+    "scholarship": {
+        "mr-IN": "नमस्कार! हा शिष्यवृत्ती अर्ज आहे. तुम्हाला हा अर्ज भरायला माझी मदत हवी आहे का?",
+        "hi-IN": "नमस्कार! यह छात्रवृत्ति आवेदन पत्र है। क्या आपको यह फॉर्म भरने में मेरी सहायता चाहिए?",
+    },
+    "generic": {
+        "mr-IN": "नमस्कार! या पृष्ठावर एक फॉर्म आढळला आहे. तुम्हाला हा फॉर्म भरायला माझी मदत हवी आहे का?",
+        "hi-IN": "नमस्कार! इस पृष्ठ पर एक फॉर्म मिला है। क्या आपको यह फॉर्म भरने में मेरी सहायता चाहिए?",
+    },
+}
+
+# Predefined manual-entry instructions for sensitive fields (never mentions or reads field values)
+MANUAL_ENTRY_INSTRUCTIONS = {
+    "mr-IN": "हा संवेदनशील तपशील आहे. सुरक्षेसाठी कृपया ही माहिती स्वतः भरा आणि पुढे जाण्यासाठी Continue दाबा.",
+    "hi-IN": "यह संवेदनशील जानकारी है। सुरक्षा के लिए कृपया इसे स्वयं भरें और आगे बढ़ने के लिए Continue दबाएँ।",
+}
+
+
+def resolve_speech_text(data):
+    """Resolve predefined Devanagari speech text for a field, introduction, or manual-entry prompt."""
+    language_code = str(data.get("language_code", "")).strip()
+    if not language_code or language_code not in SUPPORTED_LANGUAGES:
+        return None, None, (
+            jsonify(
+                {
+                    "error": "Unsupported language code. Supported languages: mr-IN, hi-IN."
+                }
+            ),
+            400,
+        )
+
+    speech_type = str(data.get("speech_type", "field")).strip().lower()
+
+    if speech_type == "field":
+        field_id = str(data.get("field_id", "")).strip().lower()
+        if not field_id or field_id not in FIELD_QUESTIONS:
+            return None, None, (
+                jsonify(
+                    {
+                        "error": "Unsupported field. No predefined voice question is available for this field."
+                    }
+                ),
+                400,
+            )
+        return FIELD_QUESTIONS[field_id][language_code], language_code, None
+
+    if speech_type == "intro":
+        form_type = str(data.get("form_type", "generic")).strip().lower()
+        if form_type not in FORM_INTRODUCTIONS:
+            form_type = "generic"
+        return FORM_INTRODUCTIONS[form_type][language_code], language_code, None
+
+    if speech_type == "manual_entry":
+        return MANUAL_ENTRY_INSTRUCTIONS[language_code], language_code, None
+
+    return None, None, (
+        jsonify(
+            {
+                "error": "Unsupported speech_type. Supported types: field, intro, manual_entry."
+            }
+        ),
+        400,
+    )
+
 
 @app.get("/health")
 def health_check():
@@ -59,33 +124,22 @@ def health_check():
             "api_key_configured": api_key_set,
             "supported_languages": list(SUPPORTED_LANGUAGES.keys()),
             "supported_fields": list(FIELD_QUESTIONS.keys()),
+            "supported_speech_types": ["field", "intro", "manual_entry"],
+            "supported_form_types": list(FORM_INTRODUCTIONS.keys()),
         }
     ), 200
 
 
 @app.post("/speak")
 def speak_field_question():
-    """Generate and return WAV speech audio for a supported field and language."""
+    """Generate and return WAV speech audio for a supported field, intro, or manual-entry instruction."""
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"error": "Invalid JSON request body."}), 400
 
-    field_id = str(data.get("field_id", "")).strip().lower()
-    language_code = str(data.get("language_code", "")).strip()
-
-    if not language_code or language_code not in SUPPORTED_LANGUAGES:
-        return jsonify(
-            {
-                "error": "Unsupported language code. Supported languages: mr-IN, hi-IN."
-            }
-        ), 400
-
-    if not field_id or field_id not in FIELD_QUESTIONS:
-        return jsonify(
-            {
-                "error": "Unsupported field. No predefined voice question is available for this field."
-            }
-        ), 400
+    question_text, language_code, err_response = resolve_speech_text(data)
+    if err_response is not None:
+        return err_response
 
     api_key = os.getenv("SARVAM_API_KEY", "").strip()
     if not api_key:
@@ -94,8 +148,6 @@ def speak_field_question():
                 "error": "SARVAM_API_KEY is not configured on the backend. Add it to backend/.env."
             }
         ), 500
-
-    question_text = FIELD_QUESTIONS[field_id][language_code]
 
     payload = {
         "text": question_text,
@@ -148,11 +200,16 @@ def speak_field_question():
     except Exception:
         return jsonify({"error": "Failed to decode audio returned by Sarvam TTS API."}), 502
 
+    spoken_text_b64 = base64.b64encode(question_text.encode("utf-8")).decode("ascii")
+
     return Response(
         audio_bytes,
         status=200,
         mimetype="audio/wav",
-        headers={"Cache-Control": "no-store"},
+        headers={
+            "Cache-Control": "no-store",
+            "X-Spoken-Text-B64": spoken_text_b64,
+        },
     )
 
 

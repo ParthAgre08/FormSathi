@@ -2,34 +2,39 @@
 
 **FormSaathi** is a multilingual voice-based form-filling assistant built to help citizens who struggle with complex online government and scholarship forms.
 
-In the current milestone, FormSaathi scans any webpage form, identifies fillable fields while keeping sensitive inputs manual-only, and speaks field questions aloud in **Marathi** or **Hindi** using the **Sarvam AI Bulbul v3** Text-to-Speech API via a local Python Flask backend.
+FormSaathi automatically detects meaningful forms on webpages, displays an isolated floating conversational assistant widget, introduces the form in **Marathi (`mr-IN`)** or **Hindi (`hi-IN`)** via **Sarvam AI Bulbul v3** Text-to-Speech, guides the user sequentially through supported fields with visual field highlighting, and pauses for manual entry on sensitive inputs. The manual extension popup also remains available.
 
 ---
 
 ## Features Implemented
 
-- **Webpage Form Detection (Chrome Extension MV3):**
-  - Scans visible and enabled `input`, `select`, and `textarea` elements using `chrome.scripting.executeScript`.
-  - Extracts labels from `<label>`, ARIA attributes, `placeholder`, `name`, or `id`.
-  - Identifies field types (`text`, `number`, `dropdown`, `textarea`, etc.) without reading or transmitting any entered field values.
-  - Flags sensitive fields (**Aadhaar**, **PAN**, **OTP**, **password**, **bank/card details**) for manual entry only.
-- **Multilingual Voice Questions (Sarvam AI Bulbul v3 TTS):**
-  - Language selector in the extension popup supporting **Marathi (`mr-IN`)** and **Hindi (`hi-IN`)**.
-  - Speaker button (`🔊 Ask`) beside each non-sensitive detected field.
-  - Sensitive fields never display a speaker button and remain manual-entry only.
-  - Predefined Devanagari questions mapped on the backend for:
-    - `full_name` (Full Name)
-    - `district` (District)
-    - `age` (Age)
-    - `annual_income` (Annual Income)
-    - `education_level` (Education Level)
-  - Unrecognized fields show an unsupported-field notice instead of inventing questions.
-  - Automatically stops any previous audio before playing a new question.
+- **Automatic Form Detection (Content Script):**
+  - Runs automatically on webpages (`document_idle`) and watches for dynamically loaded forms using a debounced `MutationObserver`.
+  - Reuses the shared detection engine in `extension/form-detector.js` to scan visible, enabled `input`, `select`, and `textarea` elements.
+  - Ignores hidden, disabled, button/submit, and search-only inputs so pages without meaningful forms do not show the assistant.
+  - Extracts form metadata (heading, title, and field labels) without reading or transmitting any entered field values.
+  - Avoids duplicate widgets on the page.
+- **Floating Conversational Widget (Shadow DOM):**
+  - Positioned at the bottom-right corner with white background, teal primary theme, rounded corners, minimize/expand, and close/dismiss controls.
+  - Styled inside an open **Shadow DOM** root so host webpage CSS does not leak into or break the widget.
+  - Displays detected form status, extracted form title, language selector (**Marathi** and **Hindi** persisted via `chrome.storage.local`), **Start Assistance**, and **Dismiss** buttons.
+  - Closing or dismissing the widget immediately stops any active audio playback and clears field highlights.
+- **Predefined Form Introductions & Conversational State Machine:**
+  - State machine states: `FORM_DETECTED`, `LANGUAGE_SELECTION`, `INTRODUCTION`, `AWAITING_CONSENT`, `ASKING_QUESTION`, `WAITING_FOR_ANSWER`, `PAUSED`, `COMPLETED`, `ERROR`.
+  - Uses a predefined scholarship introduction for the demo scholarship form and a generic introduction when a form's purpose cannot be determined (never inventing purposes).
+  - Speaks the introduction via Bulbul v3 after **Start Assistance**, then waits for **Start** / **Cancel** consent.
+  - After **Start**, identifies the first supported non-sensitive field, scrolls to and highlights the field on the page, displays the question in the widget, speaks it via Bulbul v3, and provides **Next** / **Replay** buttons for sequential navigation.
+- **Sensitive Field Protection (Manual Entry Only):**
+  - Detects **Aadhaar**, **PAN**, **OTP**, **password**, and **bank/card details**.
+  - Never reads, extracts, or speaks sensitive field values.
+  - Transitions to `PAUSED`, highlights the sensitive field, speaks a predefined manual-entry instruction, and waits for **Continue**.
+- **Existing Extension Popup Preserved:**
+  - Clicking the **FormSaathi** toolbar icon still opens the popup with **Scan Form**, **Voice Language** (synced with `chrome.storage.local`), and per-field `🔊 Ask` buttons.
 - **Secure Local Flask Backend:**
   - Keeps `SARVAM_API_KEY` on the server in `backend/.env` (never exposed in the extension).
-  - Provides `GET /health` and `POST /speak` endpoints returning playable `audio/wav` audio.
+  - Provides `GET /health` and `POST /speak` (supporting `field`, `intro`, and `manual_entry` predefined prompts, returning playable `audio/wav` audio and `X-Spoken-Text-B64`).
 - **Demo Scholarship Form:**
-  - Clean local scholarship application form in `demo-form/index.html` for end-to-end testing.
+  - Local scholarship application form in `demo-form/index.html` for end-to-end testing.
 
 ---
 
@@ -47,6 +52,9 @@ FormSathi/
 ├── demo-form/
 │   └── index.html
 └── extension/
+    ├── background.js
+    ├── content.js
+    ├── form-detector.js
     ├── manifest.json
     ├── popup.css
     ├── popup.html
@@ -64,13 +72,13 @@ FormSathi/
 2. Create and activate a Python virtual environment:
    - **Windows (PowerShell):**
      ```powershell
-     python -m venv venv
-     .\venv\Scripts\Activate.ps1
+     python -m venv .venv
+     .\.venv\Scripts\Activate.ps1
      ```
    - **macOS / Linux:**
      ```bash
-     python3 -m venv venv
-     source venv/bin/activate
+     python3 -m venv .venv
+     source .venv/bin/activate
      ```
 3. Install dependencies:
    ```bash
@@ -124,22 +132,27 @@ curl http://127.0.0.1:5000/health
 3. Click **Load unpacked**.
 4. Select the `FormSathi/extension` folder.
 5. Pin **FormSaathi** from the Chrome Extensions toolbar menu.
-6. *(If updating from Day 1, click the **Reload** icon on the FormSaathi card in `chrome://extensions/`.)*
+6. *(If updating an existing unpacked install, click the **Reload** icon on the FormSaathi card in `chrome://extensions/` and refresh any open tabs.)*
 
 ---
 
-## Testing Steps
+## Manual End-to-End Testing Checklist
 
 1. **Start the Flask backend** (`python app.py` inside `backend/`) and confirm `http://127.0.0.1:5000/health` returns `"status": "ok"` and `"api_key_configured": true`.
-2. **Open the Demo Form** using VS Code **Live Server** (`demo-form/index.html` → right-click → **Open with Live Server**, e.g. `http://127.0.0.1:5500/demo-form/index.html`).
-3. **Scan the form:**
-   - Click the **FormSaathi** extension icon.
-   - Click **Scan Form**.
-   - Confirm **6** fields are detected (`Full Name`, `District`, `Age`, `Annual Income (INR)`, `Education Level`, and `Aadhaar Number`).
-   - Confirm **Aadhaar Number** shows `🔒 Manual entry` and has **no speaker button**.
-4. **Test Marathi & Hindi TTS:**
-   - Select **Marathi (मराठी)** in **Voice Language** and click `🔊 Ask` beside **Full Name** (`तुमचे पूर्ण नाव काय आहे?` plays).
-   - Switch to **Hindi (हिन्दी)** and click `🔊 Ask` beside **District** (`आप किस जिले में रहते हैं?` plays, and any previous audio stops immediately).
-5. **Test Error Handling:**
-   - Stop the Flask backend and click `🔊 Ask` → confirm a clear backend connection error banner appears.
-   - Scan a restricted Chrome page (such as `chrome://extensions/`) → confirm an unsupported-page message appears.
+2. **Verify automatic detection on the Demo Form:**
+   - Open `demo-form/index.html` using VS Code **Live Server** (e.g. `http://127.0.0.1:5500/demo-form/index.html`).
+   - Confirm the floating **FormSaathi** widget appears automatically at the bottom-right corner showing **Form detected** and **Scholarship Application Form**.
+3. **Verify non-form pages stay clean:**
+   - Open a page without a form (e.g., an article or search homepage) and confirm the floating widget does **not** appear.
+4. **Verify language persistence & introduction audio:**
+   - Select **Marathi (मराठी)** or **Hindi (हिन्दी)** in the widget, reload the page, and confirm the selected language is remembered.
+   - Click **Start Assistance** and confirm the scholarship introduction speaks in the chosen language (`INTRODUCTION` → `AWAITING_CONSENT`).
+5. **Verify sequential questions, field highlighting & sensitive field pause:**
+   - Click **Start** to give consent.
+   - Confirm **Full Name** is highlighted on the page, its question is displayed in the widget, and spoken audio plays.
+   - Click **Next** through **District**, **Age**, **Annual Income (INR)**, and **Education Level**.
+   - Confirm reaching **Aadhaar Number** pauses the assistant (`PAUSED`), highlights the field in amber, speaks the manual-entry instruction without reading any value, and shows **Continue**.
+   - Click **Continue** to reach **Completed**.
+6. **Verify close/minimize & popup compatibility:**
+   - Trigger audio playback and click the widget's **×** Close button → confirm audio stops immediately and highlights clear.
+   - Click the **FormSaathi** extension icon and click **Scan Form** → confirm the existing popup still scans 6 fields and plays `🔊 Ask` questions.
