@@ -1,6 +1,6 @@
 const BACKEND_BASE_URL = "http://127.0.0.1:5000";
 const STORAGE_KEY_LANGUAGE = "formsaathi_language";
-const SUPPORTED_LANGUAGES = new Set(["mr-IN", "hi-IN"]);
+const SUPPORTED_LANGUAGES = new Set(["mr-IN", "hi-IN", "en-IN"]);
 
 const scanBtn = document.getElementById("scan-btn");
 const languageSelect = document.getElementById("language-select");
@@ -10,12 +10,25 @@ const ttsStatusBox = document.getElementById("tts-status");
 const messageBox = document.getElementById("message-box");
 const fieldsList = document.getElementById("fields-list");
 
+const assistantCard = document.getElementById("assistant-card");
+const assistantBadge = document.getElementById("assistant-badge");
+const assistantProgress = document.getElementById("assistant-progress");
+const assistantField = document.getElementById("assistant-field");
+const assistantDetail = document.getElementById("assistant-detail");
+const ctrlStart = document.getElementById("ctrl-start");
+const ctrlPause = document.getElementById("ctrl-pause");
+const ctrlReplay = document.getElementById("ctrl-replay");
+const ctrlRetry = document.getElementById("ctrl-retry");
+const ctrlContinue = document.getElementById("ctrl-continue");
+const ctrlManual = document.getElementById("ctrl-manual");
+
 let currentAudio = null;
 let currentAudioUrl = null;
 let activeSpeakButton = null;
 let currentRequestId = 0;
 
 initStoredLanguage();
+refreshAssistantStatus();
 
 scanBtn.addEventListener("click", handleScanClick);
 languageSelect.addEventListener("change", () => {
@@ -23,6 +36,13 @@ languageSelect.addEventListener("change", () => {
   clearTtsStatus();
   saveStoredLanguage(languageSelect.value);
 });
+
+ctrlStart.addEventListener("click", () => sendAssistantControl("start"));
+ctrlPause.addEventListener("click", () => sendAssistantControl("pause"));
+ctrlReplay.addEventListener("click", () => sendAssistantControl("replay"));
+ctrlRetry.addEventListener("click", () => sendAssistantControl("retry"));
+ctrlContinue.addEventListener("click", () => sendAssistantControl("continue"));
+ctrlManual.addEventListener("click", () => sendAssistantControl("manual"));
 
 async function initStoredLanguage() {
   try {
@@ -52,6 +72,122 @@ function saveStoredLanguage(lang) {
   }
 }
 
+async function getActiveTab() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  return tab;
+}
+
+async function refreshAssistantStatus() {
+  try {
+    const tab = await getActiveTab();
+    if (!tab || !tab.id || isUnsupportedUrl(tab.url)) {
+      return;
+    }
+    chrome.tabs.sendMessage(tab.id, { type: "FORMSAATHI_GET_STATUS" }, (resp) => {
+      if (chrome.runtime.lastError || !resp || !resp.ok || !resp.status) {
+        return;
+      }
+      renderAssistantStatus(resp.status);
+    });
+  } catch (_) {
+    // Ignore when content script is not loaded on active tab
+  }
+}
+
+async function sendAssistantControl(action) {
+  try {
+    const tab = await getActiveTab();
+    if (!tab || !tab.id || isUnsupportedUrl(tab.url)) {
+      return;
+    }
+    chrome.tabs.sendMessage(
+      tab.id,
+      { type: "FORMSAATHI_CONTROL", action },
+      (resp) => {
+        if (chrome.runtime.lastError || !resp || !resp.ok || !resp.status) {
+          return;
+        }
+        renderAssistantStatus(resp.status);
+      }
+    );
+  } catch (_) {
+    // Ignore control failures
+  }
+}
+
+function renderAssistantStatus(status) {
+  if (!status || !status.hasForm) {
+    assistantCard.classList.add("hidden");
+    return;
+  }
+
+  assistantCard.classList.remove("hidden");
+  assistantBadge.textContent = status.badgeLabel || status.state;
+  assistantBadge.className = "assistant-badge";
+
+  if (
+    status.state === "SENSITIVE_MANUAL_ENTRY" ||
+    status.state === "CLARIFICATION_REQUIRED"
+  ) {
+    assistantBadge.classList.add("amber");
+  } else if (status.state === "ERROR") {
+    assistantBadge.classList.add("red");
+  } else if (status.state === "COMPLETED" || status.state === "FILLING") {
+    assistantBadge.classList.add("green");
+  }
+
+  if (status.currentIndex >= 0 && status.totalFields > 0) {
+    assistantProgress.textContent = `Field ${status.currentIndex + 1} of ${status.totalFields}`;
+  } else {
+    assistantProgress.textContent = "";
+  }
+
+  assistantField.textContent = status.fieldLabel
+    ? `Current field: ${status.fieldLabel}`
+    : status.state === "COMPLETED"
+      ? "All fields ready for review"
+      : "Form detected on page";
+
+  let detailText = "";
+  if (status.errorMessage) {
+    detailText = status.errorMessage;
+  } else if (status.clarificationReason) {
+    detailText = status.clarificationReason;
+  } else if (status.lastFilledValue && !status.isSensitive) {
+    detailText = `Last filled: ${status.lastFilledValue}`;
+  }
+
+  if (detailText) {
+    assistantDetail.textContent = detailText;
+    assistantDetail.classList.remove("hidden");
+  } else {
+    assistantDetail.textContent = "";
+    assistantDetail.classList.add("hidden");
+  }
+
+  const isIdleOrDone = status.state === "IDLE" || status.state === "COMPLETED";
+  const isPaused = status.state === "PAUSED";
+  const isSensitive = status.state === "SENSITIVE_MANUAL_ENTRY";
+  const isActive = !isIdleOrDone && !isPaused;
+
+  ctrlStart.classList.toggle("hidden", !isIdleOrDone && !isPaused);
+  ctrlStart.textContent = isPaused ? "Resume" : isIdleOrDone ? "Start" : "Start";
+  if (isPaused) {
+    ctrlStart.onclick = () => sendAssistantControl("resume");
+  } else {
+    ctrlStart.onclick = () => sendAssistantControl("start");
+  }
+
+  ctrlPause.classList.toggle("hidden", !isActive);
+  ctrlReplay.classList.toggle("hidden", status.currentIndex < 0 || isSensitive);
+  ctrlRetry.classList.toggle(
+    "hidden",
+    status.state !== "CLARIFICATION_REQUIRED" && status.state !== "ERROR"
+  );
+  ctrlContinue.classList.toggle("hidden", !isSensitive);
+  ctrlManual.classList.toggle("hidden", isIdleOrDone || isSensitive);
+}
+
 /**
  * Trigger form field detection on the active browser tab.
  */
@@ -63,7 +199,7 @@ async function handleScanClick() {
   scanBtn.textContent = "Scanning...";
 
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const tab = await getActiveTab();
 
     if (!tab || !tab.id || isUnsupportedUrl(tab.url)) {
       showMessage(
@@ -101,6 +237,7 @@ async function handleScanClick() {
     }
 
     renderFields(fields);
+    refreshAssistantStatus();
   } catch (error) {
     showMessage(
       "Scan failed. Make sure this page allows extensions and try refreshing the tab.",
@@ -207,7 +344,7 @@ async function handleSpeakClick(field, buttonEl) {
   stopCurrentAudio();
   clearTtsStatus();
 
-  if (!field.fieldId) {
+  if (!field.fieldId && !field.label) {
     showTtsStatus(
       `Unsupported field: no predefined question is available for "${field.label}".`,
       "empty"
@@ -228,7 +365,9 @@ async function handleSpeakClick(field, buttonEl) {
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
-        field_id: field.fieldId,
+        speech_type: "field",
+        field_id: field.fieldId || "",
+        field_label: field.label || "",
         language_code: languageCode
       })
     });

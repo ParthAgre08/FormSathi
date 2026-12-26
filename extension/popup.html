@@ -14,7 +14,7 @@
         <div class="brand-logo" aria-hidden="true">FS</div>
         <div>
           <h1 class="brand-title">FormSaathi</h1>
-          <p class="brand-subtitle">Smart Form Assistant</p>
+          <p class="brand-subtitle">Two-Way Voice Form Assistant</p>
         </div>
       </div>
     </header>
@@ -26,8 +26,28 @@
         <select id="language-select" class="language-select">
           <option value="mr-IN">Marathi (मराठी)</option>
           <option value="hi-IN">Hindi (हिन्दी)</option>
+          <option value="en-IN">English</option>
         </select>
       </div>
+
+      <!-- Live Voice Assistant Status & Controls -->
+      <div id="assistant-card" class="assistant-card hidden">
+        <div class="assistant-top">
+          <span id="assistant-badge" class="assistant-badge">Ready</span>
+          <span id="assistant-progress" class="assistant-progress"></span>
+        </div>
+        <div id="assistant-field" class="assistant-field"></div>
+        <div id="assistant-detail" class="assistant-detail hidden"></div>
+        <div class="assistant-actions">
+          <button id="ctrl-start" class="ctrl-btn ctrl-primary" type="button">Start</button>
+          <button id="ctrl-pause" class="ctrl-btn ctrl-secondary hidden" type="button">Stop/Pause</button>
+          <button id="ctrl-replay" class="ctrl-btn ctrl-secondary hidden" type="button">Replay</button>
+          <button id="ctrl-retry" class="ctrl-btn ctrl-secondary hidden" type="button">Retry</button>
+          <button id="ctrl-continue" class="ctrl-btn ctrl-primary hidden" type="button">Continue</button>
+          <button id="ctrl-manual" class="ctrl-btn ctrl-secondary hidden" type="button">Manual</button>
+        </div>
+      </div>
+
       <button id="scan-btn" class="scan-btn" type="button">Scan Form</button>
     </section>
 

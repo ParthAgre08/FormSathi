@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "FormSaathi",
-  "version": "1.1.0",
-  "description": "Automatic multilingual conversational form assistant that detects webpage forms, speaks questions in Marathi and Hindi, and keeps sensitive fields manual-only.",
+  "version": "1.2.0",
+  "description": "Two-way multilingual voice conversational form assistant using Sarvam Bulbul TTS and Saaras STT to automatically fill forms while keeping sensitive fields manual-only.",
   "permissions": [
     "activeTab",
     "scripting",
@@ -22,6 +22,8 @@
       ],
       "js": [
         "form-detector.js",
+        "voice-recorder.js",
+        "form-filler.js",
         "content.js"
       ],
       "run_at": "document_idle"

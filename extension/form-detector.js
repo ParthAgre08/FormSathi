@@ -8,12 +8,15 @@
     "submit",
     "button",
     "reset",
-    "image"
+    "image",
+    "file",
+    "range",
+    "color"
   ]);
 
   // Match whole words for sensitive identity, financial, or credential fields
   const SENSITIVE_PATTERN =
-    /\b(aadhaar|aadhar|uidai|pan|otp|password|passcode|pin|cvv|bank|ifsc|iban|ssn|passport|account\s*(no|number)?|card\s*(no|number)?|credit\s*card|debit\s*card)\b/i;
+    /\b(aadhaar|aadhar|uidai|pan|otp|password|passcode|pin|cvv|cvc|bank|ifsc|iban|ssn|passport|account\s*(no|number)?|card\s*(no|number)?|credit\s*card|debit\s*card)\b/i;
 
   function isElementVisibleAndEnabled(el) {
     if (el.disabled) {
@@ -40,6 +43,34 @@
 
   function cleanLabelText(text) {
     return cleanText(text).replace(/\s*\*$/, "").trim();
+  }
+
+  function extractRadioGroupLabel(el) {
+    const fieldset = el.closest("fieldset");
+    if (fieldset) {
+      const legend = fieldset.querySelector("legend");
+      if (legend && cleanLabelText(legend.textContent)) {
+        return cleanLabelText(legend.textContent);
+      }
+    }
+
+    const container = el.closest("[role='radiogroup'], .form-group, .field, .question");
+    if (container) {
+      const aria = container.getAttribute("aria-label");
+      if (aria && cleanLabelText(aria)) {
+        return cleanLabelText(aria);
+      }
+      const heading = container.querySelector("label:not(:has(input)), .label, legend, p, span");
+      if (heading && !heading.contains(el) && cleanLabelText(heading.textContent)) {
+        return cleanLabelText(heading.textContent);
+      }
+    }
+
+    const fallbackAttr = el.getAttribute("name") || el.getAttribute("id");
+    if (fallbackAttr && fallbackAttr.trim()) {
+      return fallbackAttr.replace(/[_-]+/g, " ").trim();
+    }
+    return "Choice";
   }
 
   function extractFieldLabel(el) {
@@ -161,6 +192,46 @@
     return null;
   }
 
+  function extractSelectOptions(el) {
+    if (!el || el.tagName.toLowerCase() !== "select") {
+      return [];
+    }
+    const opts = [];
+    Array.from(el.options || []).forEach((opt) => {
+      if (opt.disabled) {
+        return;
+      }
+      const val = String(opt.value || "").trim();
+      const txt = cleanText(opt.textContent || "");
+      // Skip placeholder options like "-- Select your district --" with empty value
+      if (!val && /^[-–—\s]*select\b/i.test(txt)) {
+        return;
+      }
+      if (!val && !txt) {
+        return;
+      }
+      opts.push({ value: val, text: txt || val });
+    });
+    return opts;
+  }
+
+  function extractRadioOptionLabel(radioEl) {
+    if (radioEl.labels && radioEl.labels.length > 0) {
+      const txt = cleanLabelText(radioEl.labels[0].textContent || "");
+      if (txt) {
+        return txt;
+      }
+    }
+    const parentLabel = radioEl.closest("label");
+    if (parentLabel) {
+      const txt = cleanLabelText(parentLabel.textContent || "");
+      if (txt) {
+        return txt;
+      }
+    }
+    return cleanText(radioEl.value || radioEl.id || "Option");
+  }
+
   function isSearchLikeField(el, label, fieldType) {
     if (fieldType === "search") {
       return true;
@@ -171,7 +242,10 @@
     const nameOrId = `${el.getAttribute("name") || ""} ${el.getAttribute("id") || ""}`.trim();
     const form = el.closest("form");
     const isSingleInputForm =
-      form && form.querySelectorAll("input:not([type='hidden']):not([type='submit']):not([type='button']), select, textarea").length === 1;
+      form &&
+      form.querySelectorAll(
+        "input:not([type='hidden']):not([type='submit']):not([type='button']), select, textarea"
+      ).length === 1;
 
     if (isSingleInputForm && /\b(search|query|q|s|keyword)\b/i.test(`${label} ${nameOrId}`)) {
       return true;
@@ -186,6 +260,7 @@
   function collectFieldsInternal() {
     const elements = document.querySelectorAll("input, select, textarea");
     const detected = [];
+    const seenRadioGroups = new Map();
 
     elements.forEach((el) => {
       if (el.closest("#formsaathi-widget-host")) {
@@ -203,20 +278,66 @@
         return;
       }
 
-      const label = extractFieldLabel(el);
+      const formEl = el.closest("form");
       const type = getFieldType(el);
+
+      // Group radio inputs sharing the same name into a single logical field
+      if (tag === "input" && rawType === "radio") {
+        const groupName = el.getAttribute("name") || el.id || `radio_${detected.length}`;
+        const existingGroup = seenRadioGroups.get(groupName);
+        const optionObj = {
+          value: String(el.value || "").trim(),
+          text: extractRadioOptionLabel(el)
+        };
+        if (existingGroup) {
+          existingGroup.options.push(optionObj);
+          existingGroup.elements.push(el);
+          return;
+        }
+
+        const groupLabel = extractRadioGroupLabel(el);
+        const sensitive = isSensitiveField(el, groupLabel, type);
+        const fieldId = sensitive ? null : resolveSupportedFieldId(el, groupLabel);
+        const fieldObj = {
+          label: groupLabel,
+          type: "radio",
+          sensitive,
+          fieldId,
+          required: Boolean(el.required),
+          min: null,
+          max: null,
+          step: null,
+          options: sensitive ? [] : [optionObj],
+          searchLike: false,
+          formEl,
+          element: el,
+          elements: [el]
+        };
+        seenRadioGroups.set(groupName, fieldObj);
+        detected.push(fieldObj);
+        return;
+      }
+
+      const label = extractFieldLabel(el);
       const sensitive = isSensitiveField(el, label, type);
       const fieldId = sensitive ? null : resolveSupportedFieldId(el, label);
       const searchLike = isSearchLikeField(el, label, type);
+      const options = sensitive ? [] : extractSelectOptions(el);
 
       detected.push({
         label,
         type,
         sensitive,
         fieldId,
+        required: Boolean(el.required),
+        min: el.getAttribute("min"),
+        max: el.getAttribute("max"),
+        step: el.getAttribute("step"),
+        options,
         searchLike,
-        formEl: el.closest("form"),
-        element: el
+        formEl,
+        element: el,
+        elements: [el]
       });
     });
 
@@ -227,12 +348,16 @@
    * Return serializable field metadata for the popup's executeScript call.
    */
   function detectFormFields() {
-    return collectFieldsInternal().map(({ label, type, sensitive, fieldId }) => ({
-      label,
-      type,
-      sensitive,
-      fieldId
-    }));
+    return collectFieldsInternal().map(
+      ({ label, type, sensitive, fieldId, required, options }) => ({
+        label,
+        type,
+        sensitive,
+        fieldId,
+        required,
+        options
+      })
+    );
   }
 
   function extractFormHeading(primaryForm) {
@@ -345,13 +470,21 @@
     return {
       hasMeaningfulForm: true,
       formMetadata,
-      fields: scopedFields.map(({ label, type, sensitive, fieldId, element }) => ({
-        label,
-        type,
-        sensitive,
-        fieldId,
-        element
-      }))
+      fields: scopedFields.map(
+        ({ label, type, sensitive, fieldId, required, min, max, step, options, element, elements }) => ({
+          label,
+          type,
+          sensitive,
+          fieldId,
+          required,
+          min,
+          max,
+          step,
+          options,
+          element,
+          elements
+        })
+      )
     };
   }
 
